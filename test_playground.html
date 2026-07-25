@@ -1,0 +1,1030 @@
+<!--
+  Deriv New API Playground - Test Suite Dashboard (test_playground.html)
+  =============================================================================
+  หน้านี้ทำหน้าที่เป็น Dashboard สำหรับทดสอบการทำงานของคลาสควบคุม API DerivAppVerNewAuth
+  (ที่เขียนอยู่ภายในไฟล์ derivClass_V2.js) โดยไม่ใช้ placeholders และใช้ระบบสี/สไตล์ Premium Theme
+
+  [ ส่วนประกอบในหน้าเว็บ (Structure & Sections) ]
+  1. คอลัมน์ฝั่งซ้าย (Left Control Panel)
+     - ขั้นตอนที่ 1: ตั้งค่าการเชื่อมต่อ (Connection Setup) เพื่อเลือกเชื่อมต่อ:
+       * Private (Authenticated via OTP): เชื่อมต่อแบบส่วนตัวสำหรับส่งคำสั่งเทรด (ต้องการ App ID, Account ID, API Token)
+       * New Public: เชื่อมต่อดึงข้อมูลตลาดสาธารณะแบบไม่ต้องระบุสิทธิ์ใช้งานใดๆ (ไม่ต้องใช้ App ID/Token)
+     - ขั้นตอนที่ 2: ขอใบเสนอราคา & สั่งซื้อสัญญา (Contract Proposal & Buy) - สำหรับส่งคำขอสัญญา CALL/PUT
+     - ระบบติดตามคำสั่งซื้อเรียลไทม์ (Step 2.1: Real-time Order Tracker) - แสดงข้อมูลราคาเข้าซื้อ, ราคาปัจจุบัน และยอดกำไร/ขาดทุนสดเมื่อทำรายการสำเร็จ
+     - ขั้นตอนที่ 2.5: ข้อมูลราคา Ticks เรียลไทม์ (Tick Data Stream) - สมัครรับข้อมูลราคาวิ่งสดของสินทรัพย์ที่เลือก
+  2. คอลัมน์ฝั่งขวา (Right Control Panel)
+     - ขั้นตอนที่ 0: ค้นหารายการบัญชี (Discover Accounts) - ดึงรายชื่อบัญชีเทรดผ่าน REST API
+     - ขั้นตอนที่ 3: ส่งข้อมูล WebSocket คำสั่งแบบ Raw JSON
+     - ขั้นตอนที่ 4: ตารางประวัติธุรกรรม (Trade History / profit_table)
+     - ขั้นตอนที่ 4.5: ตารางประวัติราคาแท่งเทียน (Candlestick History / OHLC)
+     - กล่องประวัติกิจกรรม (Console Logs Panel) - แสดง Logs การส่ง/รับข้อมูลทุกขั้นตอน
+
+  [ คำแนะนำการทดสอบระบบเชื่อมต่อ (Recommended Connection Guide) ]
+  - การขอข้อมูลตลาดสาธารณะ (ขอคู่เงิน Asset List, ราคา Ticks วิ่งสด, ประวัติแท่งเทียน):
+    * แนะนำให้เชื่อมด้วยโหมด "New Public" เพราะไม่ต้องใช้ App ID หรือ API Token ในการยืนยันตัวตน มีความเบาและปลอดภัยสูง
+  - การทำธุรกรรม (ส่งคำสั่งซื้อ Order, ขอใบเสนอราคา Proposal, ติดตามสถานะคำสั่งซื้อสด, ดึงประวัติธุรกรรม):
+    * จำเป็นต้องเชื่อมด้วยโหมด "Private (Authenticated)" โดยกรอกข้อมูล App ID, Account ID และ API Token ที่มีสิทธิ์ขอบเขต "trade" เสมอ
+  =============================================================================
+-->
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Deriv New API Playground - Test Suite</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet">
+
+  <style>
+    :root {
+      --bg-void: #090E0D;
+      --bg-panel: #111816;
+      --bg-raised: #182220;
+      --border-hair: rgba(255, 255, 255, 0.08);
+      --border-active: #E7A33E;
+      --text-hi: #F0F4F2;
+      --text-lo: #8BA29A;
+      --text-faint: #4E5E5A;
+
+      --amber: #E7A33E;
+      --amber-glow: rgba(231, 163, 62, 0.15);
+      --up: #2ECC71;
+      --up-glow: rgba(46, 204, 113, 0.15);
+      --down: #E74C3C;
+      --down-glow: rgba(231, 76, 60, 0.15);
+      --cyan: #3498DB;
+
+      --font-display: 'Space Grotesk', sans-serif;
+      --font-body: 'Inter', sans-serif;
+      --font-mono: 'IBM Plex Mono', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      transition: all 0.2s ease-in-out;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-void);
+      color: var(--text-hi);
+      font-family: var(--font-body);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Scrollbar Styling */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: var(--bg-void);
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--text-faint);
+      border-radius: 4px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--text-lo);
+    }
+
+    header {
+      background: linear-gradient(180deg, #131E1C 0%, var(--bg-void) 100%);
+      padding: 2rem 2.5rem;
+      border-bottom: 1px solid var(--border-hair);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .brand h1 {
+      font-family: var(--font-display);
+      font-size: 2rem;
+      font-weight: 700;
+      margin: 0 0 0.5rem 0;
+      letter-spacing: -0.02em;
+    }
+
+    .brand h1 em {
+      color: var(--amber);
+      font-style: normal;
+      text-shadow: 0 0 15px var(--amber-glow);
+    }
+
+    .brand p {
+      margin: 0;
+      color: var(--text-lo);
+      font-size: 14px;
+    }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      background: var(--bg-panel);
+      padding: 0.75rem 1.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border-hair);
+      font-family: var(--font-mono);
+      font-size: 13px;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--text-faint);
+      box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
+    }
+
+    .status-dot.connected {
+      background: var(--up);
+      box-shadow: 0 0 12px var(--up);
+      animation: pulse 2s infinite;
+    }
+
+    .status-dot.connecting {
+      background: var(--amber);
+      box-shadow: 0 0 12px var(--amber);
+      animation: pulse 1s infinite;
+    }
+
+    .status-dot.error {
+      background: var(--down);
+      box-shadow: 0 0 12px var(--down);
+    }
+
+    @keyframes pulse {
+      0% {
+        transform: scale(0.95);
+        opacity: 0.8;
+      }
+
+      50% {
+        transform: scale(1.05);
+        opacity: 1;
+      }
+
+      100% {
+        transform: scale(0.95);
+        opacity: 0.8;
+      }
+    }
+
+    main {
+      padding: 2.5rem;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+      flex: 1;
+    }
+
+    @media (max-width: 1024px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hair);
+      border-radius: 12px;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    }
+
+    .card-title {
+      font-family: var(--font-display);
+      font-size: 16px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--amber);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-hair);
+      padding-bottom: 0.75rem;
+    }
+
+    .step-badge {
+      background: var(--bg-raised);
+      color: var(--text-hi);
+      font-size: 11px;
+      font-family: var(--font-mono);
+      padding: 0.25rem 0.5rem;
+      border-radius: 4px;
+      border: 1px solid var(--border-hair);
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    label {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-lo);
+      font-weight: 500;
+    }
+
+    input,
+    select,
+    textarea {
+      width: 100%;
+      background: var(--bg-raised);
+      border: 1px solid var(--border-hair);
+      color: var(--text-hi);
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      outline: none;
+    }
+
+    input:focus,
+    select:focus,
+    textarea:focus {
+      border-color: var(--amber);
+      box-shadow: 0 0 8px var(--amber-glow);
+    }
+
+    input:disabled,
+    select:disabled,
+    textarea:disabled,
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .button-group {
+      display: flex;
+      gap: 1rem;
+    }
+
+    button {
+      flex: 1;
+      padding: 0.75rem 1.25rem;
+      font-family: var(--font-mono);
+      font-weight: 600;
+      font-size: 13px;
+      border-radius: 8px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+
+    .btn-primary {
+      background: var(--amber);
+      color: #1a1206;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #f3b04c;
+      box-shadow: 0 0 15px var(--amber-glow);
+    }
+
+    .btn-secondary {
+      background: var(--bg-raised);
+      color: var(--text-hi);
+      border-color: var(--border-hair);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--text-faint);
+    }
+
+    .btn-danger {
+      background: var(--down-glow);
+      color: var(--down);
+      border-color: var(--down);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: var(--down);
+      color: var(--text-hi);
+    }
+
+    .btn-success {
+      background: var(--up);
+      color: #0b2214;
+    }
+
+    .btn-success:hover:not(:disabled) {
+      background: #42e384;
+    }
+
+    /* Horizontal layouts */
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    .row-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 1rem;
+    }
+
+    /* Logs & Terminal panel */
+    .terminal {
+      background: #060909;
+      border: 1px solid var(--border-hair);
+      border-radius: 8px;
+      padding: 1rem;
+      height: 350px;
+      overflow-y: auto;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .log-line {
+      display: flex;
+      gap: 0.75rem;
+      line-height: 1.4;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.02);
+      padding-bottom: 0.25rem;
+    }
+
+    .log-time {
+      color: var(--text-faint);
+      flex-shrink: 0;
+    }
+
+    .log-tag {
+      font-weight: 600;
+      text-transform: uppercase;
+      padding: 0 0.35rem;
+      border-radius: 3px;
+      font-size: 11px;
+      flex-shrink: 0;
+      display: inline-block;
+      min-width: 50px;
+      text-align: center;
+    }
+
+    .log-tag.sys {
+      background: #34495e;
+      color: #ecf0f1;
+    }
+
+    .log-tag.send {
+      background: var(--amber-glow);
+      color: var(--amber);
+    }
+
+    .log-tag.recv {
+      background: rgba(52, 152, 219, 0.15);
+      color: #3498db;
+    }
+
+    .log-tag.err {
+      background: var(--down-glow);
+      color: var(--down);
+    }
+
+    .log-msg {
+      word-break: break-all;
+      white-space: pre-wrap;
+    }
+
+    /* Dynamic panels */
+    .info-panel {
+      background: var(--bg-raised);
+      border: 1px dashed var(--border-hair);
+      border-radius: 8px;
+      padding: 1rem;
+    }
+
+    .info-panel-title {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-lo);
+      margin-bottom: 0.5rem;
+      text-transform: uppercase;
+    }
+
+    .proposal-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 1rem;
+      text-align: center;
+    }
+
+    .prop-stat {
+      background: var(--bg-panel);
+      padding: 0.75rem;
+      border-radius: 6px;
+      border: 1px solid var(--border-hair);
+    }
+
+    .prop-stat .val {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--amber);
+      margin-top: 0.25rem;
+    }
+
+    .prop-stat .label {
+      font-size: 11px;
+      color: var(--text-lo);
+    }
+
+    /* History table styles */
+    .table-container {
+      max-height: 250px;
+      overflow-y: auto;
+      border: 1px solid var(--border-hair);
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 12.5px;
+    }
+
+    th,
+    td {
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--border-hair);
+    }
+
+    th {
+      background: var(--bg-raised);
+      font-family: var(--font-mono);
+      color: var(--text-lo);
+      font-weight: 500;
+      position: sticky;
+      top: 0;
+    }
+
+    td {
+      font-family: var(--font-mono);
+    }
+
+    .profit-text {
+      font-weight: 600;
+    }
+
+    .profit-text.win {
+      color: var(--up);
+    }
+
+    .profit-text.loss {
+      color: var(--down);
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <div class="brand">
+      <h1>Deriv API <em>Playground</em></h1>
+      <p>หน้าควบคุมการทดสอบฟีเจอร์ทั้งหมดของคลาส <code>DerivAppVerNewAuth</code></p>
+    </div>
+    <div class="status-badge">
+      <span>WebSocket:</span>
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusText">ยังไม่ได้เชื่อมต่อ</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- Left Column: Controls & Inputs -->
+    <div style="display:flex; flex-direction:column; gap:2rem;">
+
+      <!-- Step 0: Find Accounts -->
+      <div class="card">
+        <h2 class="card-title">
+          <span>ขั้นตอนที่ 0: ค้นหารายการบัญชีทั้งหมด (REST)</span>
+          <span class="step-badge">GET /accounts</span>
+        </h2>
+        <div class="row">
+          <div class="form-group">
+            <label for="lookupAppId">App ID</label>
+            <input type="text" id="lookupAppId" placeholder="เช่น 1089" value="1089">
+          </div>
+          <div class="form-group">
+            <label for="lookupToken">API Token</label>
+            <input type="text" id="lookupToken" placeholder="กรอก API Token">
+          </div>
+        </div>
+        <button class="btn-primary" id="listAccountsBtn">ค้นหาบัญชีทั้งหมด</button>
+      </div>
+
+      <!-- Step 1: Connect WebSocket -->
+      <div class="card">
+        <h2 class="card-title">
+          <span>ขั้นตอนที่ 1: การเชื่อมต่อ WebSocket (3 รูปแบบ)</span>
+          <span class="step-badge">ws.connect()</span>
+        </h2>
+
+        <div class="form-group">
+          <label for="endpointSelect">เลือกโหมดการเชื่อมต่อ (Connection Mode)</label>
+          <select id="endpointSelect">
+            <option value="otp" selected>Private (Authenticated) — ขอ OTP ผ่าน REST ก่อน เพื่อความปลอดภัยและใช้เทรด
+            </option>
+            <option value="new">New Public — เชื่อมต่อสาธารณะ API ใหม่ (ไม่ต้องการ App ID/Token/Account)</option>
+          </select>
+        </div>
+
+        <div class="row-3">
+          <div class="form-group">
+            <label for="appId">App ID</label>
+            <input type="text" id="appId" value="1089">
+          </div>
+          <div class="form-group">
+            <label for="accountId">Account ID</label>
+            <input type="text" id="accountId" placeholder="เช่น CR12345">
+          </div>
+          <div class="form-group">
+            <label for="token">API Token</label>
+            <input type="text" id="token" placeholder="สิทธิ์ trade สำหรับ OTP">
+          </div>
+        </div>
+
+        <div class="button-group">
+          <button class="btn-success" id="connectBtn">เชื่อมต่อ</button>
+          <button class="btn-danger" id="disconnectBtn" disabled>ตัดการเชื่อมต่อ</button>
+        </div>
+
+        <!-- Account details after connecting -->
+        <div class="info-panel" id="accountPanel" style="display: none;">
+          <div class="info-panel-title">บัญชีที่ใช้งานอยู่ปัจจุบัน</div>
+          <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:13.5px;">
+            <span>ID: <b id="accLoginid" style="color:var(--amber);">—</b></span>
+            <span>สถานะ: <span id="accWsStatus" style="color:var(--up); font-weight:600;">—</span></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2: Contract Proposals & Purchase -->
+      <div class="card">
+        <h2 class="card-title">
+          <span>ขั้นตอนที่ 2: ขอใบเสนอราคา & สั่งซื้อสัญญา</span>
+          <span class="step-badge">Proposal & Buy</span>
+        </h2>
+
+        <div class="row">
+          <div class="form-group">
+            <label for="symbol">สัญลักษณ์คู่เงิน (Symbol) <button id="refreshSymbols" class="btn-secondary"
+                style="display:inline; padding: 2px 8px; font-size:10px; border-radius:4px; margin-left:8px;"
+                type="button">↻ โหลดใหม่</button></label>
+            <select id="symbol">
+              <option value="">กรุณาเชื่อมต่อเพื่อโหลดข้อมูล...</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="stake">เงินเดิมพัน (Stake - USD)</label>
+            <input type="number" id="stake" value="10" min="0.35" step="0.5">
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="form-group">
+            <label for="duration">ระยะเวลา (Duration)</label>
+            <input type="number" id="duration" value="5" min="1">
+          </div>
+          <div class="form-group">
+            <label for="durationUnit">หน่วยเวลา (Unit)</label>
+            <select id="durationUnit">
+              <option value="t" selected>Ticks</option>
+              <option value="s">Seconds</option>
+              <option value="m">Minutes</option>
+              <option value="h">Hours</option>
+              <option value="d">Days</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="button-group">
+          <button class="btn-success" id="proposalCallBtn" disabled>ขอใบเสนอราคา CALL</button>
+          <button class="btn-danger" id="proposalPutBtn" disabled>ขอใบเสนอราคา PUT</button>
+        </div>
+
+        <!-- Proposal Result Display -->
+        <div class="info-panel" id="proposalResult" style="display: none; gap: 1rem;">
+          <div class="info-panel-title" style="grid-column: span 3;">ใบเสนอราคาล่าสุดที่ได้รับ</div>
+          <div class="proposal-grid">
+            <div class="prop-stat">
+              <div class="label">ID สัญญา</div>
+              <div class="val" id="propId" style="font-size:12px; word-break:break-all;">—</div>
+            </div>
+            <div class="prop-stat">
+              <div class="label">ราคาขาย (Ask)</div>
+              <div class="val" id="propPrice">—</div>
+            </div>
+            <div class="prop-stat">
+              <div class="label">ผลตอบแทน (Payout)</div>
+              <div class="val" id="propPayout">—</div>
+            </div>
+          </div>
+          <button class="btn-primary" id="buyBtn" disabled
+            style="width: 100%; margin-top: 0.75rem;">ยืนยันการสั่งซื้อสัญญาจริง</button>
+        </div>
+      </div>
+
+      <!-- Step 2.1: Order Tracker (Real-time Tracking) -->
+      <div class="card" id="orderTrackerCard" style="display: none;">
+        <h2 class="card-title">
+          <span>ระบบติดตามคำสั่งซื้อ (Real-time Order Tracker)</span>
+          <span class="step-badge">Open Contract</span>
+        </h2>
+
+        <div class="info-panel">
+          <div class="info-panel-title">รายละเอียดสัญญาที่เปิดอยู่</div>
+          <div
+            style="display:grid; grid-template-columns: 1fr 1fr; gap: 1rem; font-family:var(--font-mono); font-size:13px;">
+            <div>Contract ID: <span id="trackContractId" style="color:var(--amber); font-weight:600;">—</span></div>
+            <div>สถานะ: <span id="trackStatus" style="font-weight:600;">—</span></div>
+            <div>คู่เงิน (Symbol): <span id="trackSymbol" style="color:var(--text-hi);">—</span></div>
+            <div>ประเภทสัญญา: <span id="trackType" style="color:var(--text-hi);">—</span></div>
+            <div>ราคาซื้อ (Stake): <span id="trackBuyPrice" style="color:var(--text-hi);">—</span></div>
+            <div>ผลตอบแทนคาดหวัง: <span id="trackPayout" style="color:var(--text-hi);">—</span></div>
+            <div>จุดเข้าซื้อ (Entry Spot): <span id="trackEntrySpot" style="color:var(--text-hi);">—</span></div>
+            <div>ราคาปัจจุบัน (Current Spot): <span id="trackCurrentSpot" style="color:var(--text-hi);">—</span></div>
+            <div
+              style="grid-column: span 2; border-top: 1px dashed var(--border-hair); padding-top: 0.75rem; margin-top: 0.25rem;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:14px; font-weight:500;">กำไร/ขาดทุนปัจจุบัน:</span>
+                <span id="trackProfit" style="font-size:20px; font-weight:700;">—</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2.5: Tick Data (Real-time Streaming) -->
+      <div class="card">
+        <h2 class="card-title">
+          <span>ขั้นตอนที่ 2.5: ข้อมูลราคา Ticks เรียลไทม์</span>
+          <span class="step-badge">Ticks Stream</span>
+        </h2>
+
+        <div class="form-group">
+          <label for="tickSymbolSelect">เลือกคู่เงิน/สินทรัพย์ (Symbol) <button class="btn-secondary refreshSymbolsBtn"
+              style="display:inline; padding: 2px 8px; font-size:10px; border-radius:4px; margin-left:8px;"
+              type="button">↻ โหลดใหม่</button></label>
+          <select id="tickSymbolSelect">
+            <option value="">กรุณาเชื่อมต่อเพื่อโหลดข้อมูล...</option>
+          </select>
+        </div>
+
+        <div class="button-group">
+          <button class="btn-primary" id="subscribeTicksBtn" disabled>สมัครรับข้อมูล Ticks</button>
+          <button class="btn-danger" id="unsubscribeTicksBtn" disabled>ยกเลิกรับข้อมูล Ticks</button>
+        </div>
+
+        <div class="info-panel">
+          <div class="info-panel-title">ข้อมูลราคาล่าสุด</div>
+          <div class="proposal-grid">
+            <div class="prop-stat">
+              <div class="label">คู่เงิน</div>
+              <div class="val" id="tickSymbol">—</div>
+            </div>
+            <div class="prop-stat">
+              <div class="label">ราคาล่าสุด (Quote)</div>
+              <div class="val" id="tickQuote">—</div>
+            </div>
+            <div class="prop-stat">
+              <div class="label">เวลา (Epoch)</div>
+              <div class="val" id="tickEpoch" style="font-size:12px; word-break:break-all;">—</div>
+            </div>
+          </div>
+          <div
+            style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:11px; margin-top:0.75rem; color:var(--text-lo);">
+            <span>ทศนิยมเฉลี่ย (Pip Size): <span id="tickPip">—</span></span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right Column: Outputs, Raw Request & Trade History -->
+    <div style="display:flex; flex-direction:column; gap:2rem;">
+
+      <!-- Step 3: Raw Requests -->
+      <div class="card">
+        <h2 class="card-title">
+          <span>ขั้นตอนที่ 3: ส่งคำสั่งดิบ (Raw JSON Request)</span>
+          <span class="step-badge">Raw Request</span>
+        </h2>
+        <div class="form-group">
+          <label for="rawRequest">JSON Request</label>
+          <textarea id="rawRequest" rows="4" style="font-family:var(--font-mono); resize: vertical;">{
+  "ping": 1
+}</textarea>
+        </div>
+        <button class="btn-secondary" id="sendRawBtn" disabled>ส่งคำสั่งดิบบน WebSocket</button>
+      </div>
+
+      <!-- Step 4: Trade History -->
+      <div class="card">
+        <h2 class="card-title">
+          <span>ขั้นตอนที่ 4: ประวัติการเทรด (Trade History)</span>
+          <span class="step-badge">profit_table</span>
+        </h2>
+
+        <div class="row">
+          <div class="form-group">
+            <label for="historyDateFrom">ตั้งแต่วันที่</label>
+            <input type="datetime-local" id="historyDateFrom">
+          </div>
+          <div class="form-group">
+            <label for="historyDateTo">สิ้นสุดวันที่</label>
+            <input type="datetime-local" id="historyDateTo">
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="form-group" style="grid-column: span 2;">
+            <label for="historyLimit">จำกัดจำนวนรายการสูงสุด (Limit)</label>
+            <input type="number" id="historyLimit" value="50" min="1" max="100">
+          </div>
+        </div>
+
+        <button class="btn-primary" id="fetchHistoryBtn" disabled>ดึงข้อมูลประวัติการเทรด</button>
+
+        <!-- History Table Panel -->
+        <div class="table-container" id="historyTableContainer" style="display: none;">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>เวลาซื้อ</th>
+                <th>คู่เงิน</th>
+                <th>ประเภท</th>
+                <th>ราคาซื้อ</th>
+                <th>ราคาขาย</th>
+                <th>ผลลัพธ์</th>
+                <th>ยอดได้</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody">
+              <!-- Rows will be rendered dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Step 4.5: Candlestick History (OHLC) -->
+      <div class="card">
+        <h2 class="card-title">
+          <span>ขั้นตอนที่ 4.5: ประวัติราคาแท่งเทียน (Candlestick History)</span>
+          <span class="step-badge">ticks_history (style: candles)</span>
+        </h2>
+
+        <div class="form-group">
+          <label for="candleSymbolSelect">เลือกคู่เงิน/สินทรัพย์ (Symbol) <button
+              class="btn-secondary refreshSymbolsBtn"
+              style="display:inline; padding: 2px 8px; font-size:10px; border-radius:4px; margin-left:8px;"
+              type="button">↻ โหลดใหม่</button></label>
+          <select id="candleSymbolSelect">
+            <option value="">กรุณาเชื่อมต่อเพื่อโหลดข้อมูล...</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <div class="form-group">
+            <label for="candlesDateFrom">ตั้งแต่วันที่ (Start)</label>
+            <input type="datetime-local" id="candlesDateFrom">
+          </div>
+          <div class="form-group">
+            <label for="candlesDateTo">สิ้นสุดวันที่ (End)</label>
+            <input type="datetime-local" id="candlesDateTo">
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="form-group">
+            <label for="candlesGranularity">ขนาดแท่งเทียน (Granularity)</label>
+            <select id="candlesGranularity">
+              <option value="60" selected>1 Minute (60s)</option>
+              <option value="120">2 Minutes (120s)</option>
+              <option value="300">5 Minutes (300s)</option>
+              <option value="900">15 Minutes (900s)</option>
+              <option value="3600">1 Hour (3600s)</option>
+              <option value="86400">1 Day (86400s)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="candlesLimit">กรณีเลือกแค่ End / จำนวนแท่ง (Limit)</label>
+            <input type="number" id="candlesLimit" value="100" min="1" max="5000">
+          </div>
+        </div>
+
+        <button class="btn-primary" id="fetchCandlesBtn" disabled>ดึงข้อมูลแท่งเทียน</button>
+
+        <!-- Candles Table Panel -->
+        <div class="table-container" id="candlesTableContainer" style="display: none;">
+          <table>
+            <thead>
+              <tr>
+                <th>เวลา (Time)</th>
+                <th>Open</th>
+                <th>High</th>
+                <th>Low</th>
+                <th>Close</th>
+              </tr>
+            </thead>
+            <tbody id="candlesTableBody">
+              <!-- Rows will be rendered dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Console Logs Panel -->
+      <div class="card" style="flex:1;">
+        <h2 class="card-title">
+          <span>Console Logs</span>
+          <button class="btn-secondary" id="clearLogBtn"
+            style="padding: 0.25rem 0.5rem; font-size:11px; border-radius:4px;">ล้างประวัติ Log</button>
+        </h2>
+        <div class="terminal" id="log"></div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Script Import -->
+  <script src="derivClass_V2.js"></script>
+  <script>
+    // Initialize elements wrapper object for the class
+    const els = {
+      lookupAppId: document.getElementById('lookupAppId'),
+      lookupToken: document.getElementById('lookupToken'),
+      listAccountsBtn: document.getElementById('listAccountsBtn'),
+
+      endpointSelect: document.getElementById('endpointSelect'),
+      appId: document.getElementById('appId'),
+      accountId: document.getElementById('accountId'),
+      token: document.getElementById('token'),
+      connectBtn: document.getElementById('connectBtn'),
+      disconnectBtn: document.getElementById('disconnectBtn'),
+      clearLogBtn: document.getElementById('clearLogBtn'),
+
+      statusDot: document.getElementById('statusDot'),
+      statusText: document.getElementById('statusText'),
+
+      accountPanel: document.getElementById('accountPanel'),
+      accLoginid: document.getElementById('accLoginid'),
+      accWsStatus: document.getElementById('accWsStatus'),
+
+      symbol: document.getElementById('symbol'),
+      refreshSymbols: document.getElementById('refreshSymbols'),
+      durationUnit: document.getElementById('durationUnit'),
+      duration: document.getElementById('duration'),
+      stake: document.getElementById('stake'),
+      proposalCallBtn: document.getElementById('proposalCallBtn'),
+      proposalPutBtn: document.getElementById('proposalPutBtn'),
+
+      proposalResult: document.getElementById('proposalResult'),
+      propId: document.getElementById('propId'),
+      propPrice: document.getElementById('propPrice'),
+      propPayout: document.getElementById('propPayout'),
+      buyBtn: document.getElementById('buyBtn'),
+
+      rawRequest: document.getElementById('rawRequest'),
+      sendRawBtn: document.getElementById('sendRawBtn'),
+
+      historyLimit: document.getElementById('historyLimit'),
+      historyDateFrom: document.getElementById('historyDateFrom'),
+      historyDateTo: document.getElementById('historyDateTo'),
+      fetchHistoryBtn: document.getElementById('fetchHistoryBtn'),
+      historyTableContainer: document.getElementById('historyTableContainer'),
+      historyTableBody: document.getElementById('historyTableBody'),
+      log: document.getElementById('log'),
+
+      // Order Tracker elements
+      orderTrackerCard: document.getElementById('orderTrackerCard'),
+      trackContractId: document.getElementById('trackContractId'),
+      trackStatus: document.getElementById('trackStatus'),
+      trackSymbol: document.getElementById('trackSymbol'),
+      trackType: document.getElementById('trackType'),
+      trackBuyPrice: document.getElementById('trackBuyPrice'),
+      trackPayout: document.getElementById('trackPayout'),
+      trackEntrySpot: document.getElementById('trackEntrySpot'),
+      trackCurrentSpot: document.getElementById('trackCurrentSpot'),
+      trackProfit: document.getElementById('trackProfit'),
+
+      // Ticks elements
+      subscribeTicksBtn: document.getElementById('subscribeTicksBtn'),
+      unsubscribeTicksBtn: document.getElementById('unsubscribeTicksBtn'),
+      tickSymbol: document.getElementById('tickSymbol'),
+      tickQuote: document.getElementById('tickQuote'),
+      tickEpoch: document.getElementById('tickEpoch'),
+      tickPip: document.getElementById('tickPip'),
+      tickSymbolSelect: document.getElementById('tickSymbolSelect'),
+
+      // Candles elements
+      candlesDateFrom: document.getElementById('candlesDateFrom'),
+      candlesDateTo: document.getElementById('candlesDateTo'),
+      candlesGranularity: document.getElementById('candlesGranularity'),
+      candlesLimit: document.getElementById('candlesLimit'),
+      fetchCandlesBtn: document.getElementById('fetchCandlesBtn'),
+      candlesTableContainer: document.getElementById('candlesTableContainer'),
+      candlesTableBody: document.getElementById('candlesTableBody'),
+      candleSymbolSelect: document.getElementById('candleSymbolSelect')
+    };
+
+    // Instantiate and bind elements to the Deriv API control class
+    const app = new DerivAppVerNewAuth(els);
+
+    // Sync status indicators on client UI manually
+    function updateConnectionStateUI() {
+      const isConnected = app.ws && app.ws.readyState === WebSocket.OPEN;
+      els.statusText.textContent = isConnected ? 'เชื่อมต่อสำเร็จ' : (app.ws && app.ws.readyState === WebSocket.CONNECTING ? 'กำลังเชื่อมต่อ...' : 'ยังไม่ได้เชื่อมต่อ');
+    }
+
+    // Intercept connect/disconnect callbacks or poll periodically to ensure UI consistency
+    setInterval(updateConnectionStateUI, 500);
+
+    function handleEndpointFormSync() {
+      const mode = els.endpointSelect.value;
+      if (mode === 'new') {
+        els.appId.disabled = true;
+        els.accountId.disabled = true;
+        els.token.disabled = true;
+        els.appId.style.opacity = '0.35';
+        els.accountId.style.opacity = '0.35';
+        els.token.style.opacity = '0.35';
+      } else {
+        els.appId.disabled = false;
+        els.accountId.disabled = false;
+        els.token.disabled = false;
+        els.appId.style.opacity = '1';
+        els.accountId.style.opacity = '1';
+        els.token.style.opacity = '1';
+      }
+    }
+
+    els.endpointSelect.addEventListener('change', handleEndpointFormSync);
+    handleEndpointFormSync();
+
+    // Set default dates for candle history today start and end
+    const todayCandles = new Date();
+    const yyyyCandles = todayCandles.getFullYear();
+    const mmCandles = String(todayCandles.getMonth() + 1).padStart(2, '0');
+    const ddCandles = String(todayCandles.getDate()).padStart(2, '0');
+    const todayCandlesStr = `${yyyyCandles}-${mmCandles}-${ddCandles}`;
+    if (els.candlesDateFrom) els.candlesDateFrom.value = `${todayCandlesStr}T00:05`;
+    if (els.candlesDateTo) els.candlesDateTo.value = `${todayCandlesStr}T23:59`;
+
+    // Ticks buttons event listeners
+    els.subscribeTicksBtn.addEventListener('click', () => {
+      app.subscribeTicks(els.tickSymbolSelect.value, 1);
+    });
+    els.unsubscribeTicksBtn.addEventListener('click', () => {
+      app.subscribeTicks('', 0);
+    });
+
+    // Candles button event listener
+    els.fetchCandlesBtn.addEventListener('click', () => {
+      const symbolVal = els.candleSymbolSelect.value;
+      const granularity = els.candlesGranularity.value;
+      const start = els.candlesDateFrom.value;
+      const end = els.candlesDateTo.value;
+      const limit = els.candlesLimit.value;
+      app.fetchCandleHistory(symbolVal, granularity, start || null, end || null, limit);
+    });
+
+    // Class-based refresh symbols binding for all dropdown refresh buttons
+    document.querySelectorAll('.refreshSymbolsBtn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        app.fetchActiveSymbols();
+      });
+    });
+  </script>
+  <script src="pageSender.js"></script>
+</body>
+
+</html>
